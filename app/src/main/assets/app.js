@@ -242,3 +242,30 @@ $('tr').onclick=e=>{const id=e.target.dataset&&e.target.dataset.c,t=id&&trades[i
 $('lm').onclick=()=>$('lot').value=Math.max(.01,+(+$('lot').value-.01).toFixed(2));
 $('lp').onclick=()=>$('lot').value=+(+$('lot').value+.01).toFixed(2);
 theme();sel();frame();
+// ===== v4: auto save (CSV in IndexedDB, drawings/trades/settings in localStorage) =====
+let ready=false,fname='',saved='';
+const idb=(mode,fn)=>new Promise((ok,no)=>{const o=indexedDB.open('chartlab',1);
+ o.onupgradeneeded=()=>o.result.createObjectStore('kv');o.onerror=()=>no(o.error);
+ o.onsuccess=()=>{const db=o.result,x=db.transaction('kv',mode),q=fn(x.objectStore('kv'));
+  x.oncomplete=()=>{db.close();ok(q.result)};x.onerror=x.onabort=()=>{db.close();no(x.error)}}});
+function save(){if(!ready||!base.length)return;
+ const s=JSON.stringify({name:fname,D,trades,bal,t:base[ci].t,tf,on,lot:$('lot').value,sl:$('sl').value,tp:$('tp').value,spr:$('spr').value});
+ if(s!==saved)try{localStorage.st=s;saved=s}catch(e){}}
+const note=()=>{const d=x=>new Date(x*1000).toISOString().slice(0,10);
+ $('info').textContent=`${fname}: ${base.length} bars, ${d(base[0].t)} to ${d(base[base.length-1].t)}`};
+const load0=load;
+load=function(txt,name){const keep=name===fname?D:[];load0(txt,name);if(!base.length)return;
+ ready=true;fname=name;D=keep;pick(null);dirty();save();
+ idb('readwrite',s=>s.put({name,base},'data')).catch(()=>{$('info').textContent='CSV save nahi hui'})};
+async function restore(){try{const d=await idb('readonly',s=>s.get('data'));if(!d||base.length)return;
+ let st={};try{st=JSON.parse(localStorage.st||'{}')}catch(e){}
+ if(st.name!==d.name)st={};
+ [...$('tfs').children].forEach((b,i)=>{const k=Object.keys(TF);if(i<k.length){if(TF[k[i]]===st.tf)b.click()}
+  else{const n=['ema','sma','rsi'][i-k.length];if(st.on&&st.on[n]!==on[n])b.click()}});
+ ['lot','sl','tp','spr'].forEach(k=>{if(st[k]!=null)$(k).value=st[k]});
+ base=d.base;fname=d.name;D=st.D||[];trades=st.trades||[];bal=st.bal??10000;
+ ci=Math.min(base.length-1,2000);
+ if(st.t){let i=base.findIndex(b=>b.t>st.t);ci=Math.max(1,(i<0?base.length:i)-1)}
+ build();note();dirty()}catch(e){}finally{ready=true}}
+restore();setInterval(save,1000);
+addEventListener('pagehide',save);document.addEventListener('visibilitychange',save);
