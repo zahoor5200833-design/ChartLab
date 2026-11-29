@@ -1,0 +1,29 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ChartLab</title>
+<style>
+:root{--bg:#0e1117;--p:#161b22;--b:#2a313c;--t:#d6dbe3;--g:#26a69a;--r:#ef5350;--a:#2962ff}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--t);font:13px system-ui,sans-serif}
+body{display:flex;flex-direction:column}
+.row{display:flex;gap:4px;padding:4px 6px;align-items:center;flex-wrap:wrap;background:var(--p);border-bottom:1px solid var(--b)}
+button,select,input{background:#1f2630;color:var(--t);border:1px solid var(--b);border-radius:6px;padding:6px 9px;font:inherit}
+button.on{background:var(--a);border-color:var(--a)}
+button.buy{background:var(--g);color:#fff;border:0;font-weight:700}
+button.sell{background:var(--r);color:#fff;border:0;font-weight:700}
+#chart{flex:1;min-height:180px}
+#panel{height:36%;overflow:auto;padding:6px;background:var(--p);border-top:1px solid var(--b)}
+input[type=number]{width:64px}
+table{width:100%;border-collapse:collapse;margin-top:6px}td,th{padding:3px 4px;text-align:right;border-bottom:1px solid var(--b)}
+.pos{color:var(--g)}.neg{color:var(--r)}#stats{line-height:1.6}
+</style></head><body>
+<div class="row"><button id="load">Load CSV</button><span id="info">No data loaded</span><input type="file" id="file" hidden></div>
+<div class="row" id="tfs"></div>
+<div id="chart"></div>
+<div class="row"><button id="play">Play</button><button id="s1">+1</button><button id="s10">+10</button>
+<select id="spd"><option value="500">1x</option><option value="200">3x</option><option value="60" selected>10x</option><option value="15">40x</option></select>
+<input type="date" id="dt"><button id="go">Go</button><button id="end">End</button></div>
+<div id="panel">
+<div class="row" style="border:0;padding:0 0 6px;background:none"><button class="buy" id="buy">BUY</button><button class="sell" id="sell">SELL</button>
+Lot<input id="lot" type="number" value="0.1" step="0.01">SL$<input id="sl" type="number" value="0">TP$<input id="tp" type="number" value="0"><button id="cls">Close all</button></div>
+<div id="stats"></div><table id="tr"></table></div>
+<script src="lw.js"></script><script src="app.js"></script></body></html>
