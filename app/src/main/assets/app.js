@@ -94,7 +94,7 @@ $('buy').onclick=()=>trade(1);$('sell').onclick=()=>trade(-1);
 $('cls').onclick=()=>{for(const t of trades)if(t.open)cl(t,base[ci].c,'MAN');marks();ui()};
 $('tr').onclick=e=>{const id=e.target.dataset&&e.target.dataset.c;if(!id)return;const t=trades[id-1];if(t&&t.open){cl(t,base[ci].c,'MAN');marks();ui()}};
 // ===== v2: spread, broker-style orders, drawing tools, themes =====
-const LEV=400;let tool=null,pend=null,hit=[],D=[],last='';
+const LEV=400;let cur=null,cr=null,act=null,down=null,grab=false,rev=0,tool=null,pend=null,hit=[],D=[],last='';
 const cw=$('cw'),cv=$('ov'),g=cv.getContext('2d'),ts=chart.timeScale();
 const TH={
 'TV Dark':{bg:'#131722',p:'#1e222d',k:'#2a2e39',t:'#d1d4dc',ct:'#d1d4dc',grid:'#2a2e39',up:'#26a69a',dn:'#ef5350',ln:'#4aa3ff',bd:0},
@@ -116,16 +116,33 @@ const X=t=>ts.logicalToCoordinate(t2l(t)),Y=p=>cs.priceToCoordinate(p);
 const P=(x,y)=>({t:l2t(ts.coordinateToLogical(x)),p:cs.coordinateToPrice(y)});
 const L=(a,b,c,d)=>{g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke()};
 const T=(s,x,y,c)=>{g.fillStyle=c;g.fillText(s,x,y)};
-function shape(o,w,h){const A=TH[TN[ti]],ax=X(o.a.t),ay=Y(o.a.p);if(ax==null||ay==null)return;
- g.strokeStyle=A.ln;g.lineWidth=1.5;g.font='12px sans-serif';const k=o.k;
- if(k==='h'){L(0,ay,w,ay);T(o.a.p.toFixed(2),4,ay-3,A.ln)}else if(k==='r')L(ax,ay,w,ay);else if(k==='v')L(ax,0,ax,h);
- else{const bx=X(o.b.t),by=Y(o.b.p);if(bx==null||by==null)return;
-  if(k==='tl')L(ax,ay,bx,by);
-  else if(k==='rect'){g.fillStyle=A.ln+'33';g.fillRect(ax,ay,bx-ax,by-ay);g.strokeRect(ax,ay,bx-ax,by-ay)}
-  else if(k==='fib')[0,.236,.382,.5,.618,.786,1].forEach(v=>{const p=o.b.p+(o.a.p-o.b.p)*v,y=Y(p),x0=Math.min(ax,bx);L(x0,y,w,y);T(v+' ('+p.toFixed(2)+')',x0+4,y-3,A.ln)});
-  else{const e=o.a.p,tpP=o.b.p,sl=e-(tpP-e)/2,sy=Y(sl),x2=ax+Math.max(80,w*.25);
-   g.fillStyle='#26a69a45';g.fillRect(ax,Math.min(ay,by),x2-ax,Math.abs(by-ay));g.fillStyle='#ef535045';g.fillRect(ax,Math.min(ay,sy),x2-ax,Math.abs(sy-ay));
-   g.strokeStyle='#888';L(ax,ay,x2,ay);T((k==='long'?'Long':'Short')+'  TP '+tpP.toFixed(2)+'  SL '+sl.toFixed(2)+'  R:R 2',ax+4,Math.min(ay,by,sy)-4,A.ct)}}}
+// screen geometry of a drawing: handles + hit test
+const isPos=k=>k==='long'||k==='short';
+const FIB=[0,.236,.382,.5,.618,.786,1];
+function geo(o,w,h){const ax=X(o.a.t),ay=Y(o.a.p);if(ax==null||ay==null)return null;
+ const k=o.k,R=14,near=(v,u)=>Math.abs(v-u)<R,inR=(x,y,x1,y1,x2,y2)=>x>=Math.min(x1,x2)-6&&x<=Math.max(x1,x2)+6&&y>=Math.min(y1,y2)-6&&y<=Math.max(y1,y2)+6;
+ if(k==='h')return{ax,ay,H:[['a',w/2,ay]],in:(x,y)=>near(y,ay)};
+ if(k==='r')return{ax,ay,H:[['a',ax,ay]],in:(x,y)=>near(y,ay)&&x>=ax-R};
+ if(k==='v')return{ax,ay,H:[['a',ax,h/2]],in:(x,y)=>near(x,ax)};
+ if(isPos(k)){const bx=X(o.t2),ty=Y(o.tp),sy=Y(o.sl);if(bx==null||ty==null||sy==null)return null;
+  return{ax,ay,bx,ty,sy,H:[['tp',ax,ty],['sl',ax,sy],['a',ax,ay],['w',bx,ay]],in:(x,y)=>inR(x,y,ax,ty,bx,sy)}}
+ const bx=X(o.b.t),by=Y(o.b.p);if(bx==null||by==null)return null;
+ const seg=(x,y)=>{const dx=bx-ax,dy=by-ay,u=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1)));return Math.hypot(x-ax-u*dx,y-ay-u*dy)<R};
+ const hit=k==='tl'?seg:k==='rect'?(x,y)=>inR(x,y,ax,ay,bx,by):(x,y)=>x>=Math.min(ax,bx)-R&&FIB.some(v=>near(y,Y(o.b.p+(o.a.p-o.b.p)*v)));
+ return{ax,ay,bx,by,H:[['a',ax,ay],['b',bx,by]],in:hit}}
+function tag(text,cx,y,bg){g.font='11px sans-serif';const wd=g.measureText(text).width+12;g.fillStyle=bg;g.fillRect(cx-wd/2,y-9,wd,18);T(text,cx-wd/2+6,y+4,'#fff')}
+function shape(o,w,h){const q=geo(o,w,h);if(!q)return;const A=TH[TN[ti]],col=o.c||A.ln,{ax,ay,bx,by}=q,k=o.k;
+ g.strokeStyle=col;g.lineWidth=o.w||1.5;g.font='12px sans-serif';
+ if(k==='h'){L(0,ay,w,ay);T(o.a.p.toFixed(2),4,ay-4,col)}else if(k==='r')L(ax,ay,w,ay);else if(k==='v')L(ax,0,ax,h);
+ else if(k==='tl')L(ax,ay,bx,by);
+ else if(k==='rect'){g.fillStyle=col+'33';g.fillRect(ax,ay,bx-ax,by-ay);g.strokeRect(ax,ay,bx-ax,by-ay)}
+ else if(k==='fib')FIB.forEach(v=>{const p=o.b.p+(o.a.p-o.b.p)*v,y=Y(p),x0=Math.min(ax,bx);L(x0,y,w,y);T(v+' ('+p.toFixed(2)+')',x0+4,y-3,col)});
+ else{const{ty,sy}=q,e=o.a.p,rw=Math.abs(o.tp-e),rk=Math.abs(e-o.sl),pc=v=>v.toFixed(2)+' ('+(v/e*100).toFixed(3)+'%)',mx=(ax+bx)/2;
+  g.fillStyle='#26a69a45';g.fillRect(ax,Math.min(ay,ty),bx-ax,Math.abs(ty-ay));g.fillStyle='#ef535045';g.fillRect(ax,Math.min(ay,sy),bx-ax,Math.abs(sy-ay));
+  g.strokeStyle='#777';g.lineWidth=1;L(ax,ay,bx,ay);
+  if(o===cur){const up=k==='long'?-1:1;tag('Target: '+pc(rw),mx,ty+up*12,'#0f7a53');tag('Stop: '+pc(rk),mx,sy-up*12,'#8c2f39')}
+  tag((k==='long'?'Long':'Short')+'  R:R '+(rk?(rw/rk).toFixed(2):'-'),mx,ay,'#444a55')}
+ if(o===cur){g.lineWidth=2;for(const[,x,y]of q.H){g.fillStyle=A.bg;g.strokeStyle='#2962ff';g.beginPath();g.arc(x,y,7,0,7);g.fill();g.stroke()}}}
 function box(x,y,parts,col){let cx=x;g.font='bold 12px sans-serif';
  parts.forEach(([s,bg,fn])=>{const wd=g.measureText(s).width+14;g.fillStyle=bg;g.fillRect(cx,y-11,wd,22);g.fillStyle='#fff';g.fillText(s,cx+7,y+4);if(fn)hit.push({x:cx,y:y-11,w:wd,h:22,fn});cx+=wd});
  g.strokeStyle=col;g.lineWidth=1;g.strokeRect(x,y-11,cx-x,22)}
@@ -137,26 +154,72 @@ function orders(w){const x0=Math.round(w*.2);
   if(t.tp)row(t.tp,'#26a69a',[[String(t.lot),'#26a69a'],['+'+pl(t,t.tp).toFixed(2)+' USD','#0f7a53'],['x','#23303f',()=>{t.tp=0;dirty()}]]);
   if(t.sl)row(t.sl,'#f5a623',[[String(t.lot),'#f5a623'],[pl(t,t.sl).toFixed(2)+' USD','#8c2f39'],['x','#23303f',()=>{t.sl=0;dirty()}]])}}
 function frame(){requestAnimationFrame(frame);if(!bars.length)return;const w=cw.clientWidth,h=cw.clientHeight,vr=ts.getVisibleLogicalRange();
- const sig=[w,h,vr&&vr.from,vr&&vr.to,Y(1000),Y(3000),D.length,trades.length,trades.reduce((a,t)=>a+(t.open?1:0)+t.sl+t.tp,0),bars.length,ci,pend&&pend.b.t,pend&&pend.b.p,ti,tf].join();
+ const sig=[w,h,vr&&vr.from,vr&&vr.to,Y(1000),Y(3000),D.length,trades.length,trades.reduce((a,t)=>a+(t.open?1:0)+t.sl+t.tp,0),bars.length,ci,ti,tf,rev].join();
  if(sig===last)return;last=sig;const d=devicePixelRatio||1;
  if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
  g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);hit=[];
- (pend?D.concat([{k:tool,a:pend.a,b:pend.b}]):D).forEach(o=>shape(o,w,h));orders(w)}
+ g.save();g.beginPath();g.rect(0,0,w-cs.priceScale().width(),h-ts.height());g.clip();
+ D.forEach(o=>shape(o,w,h));orders(w);g.restore();
+ if(tool&&cr){if(pend)shape(make(pend,P(cr.x,cr.y)),w,h);
+  g.strokeStyle='#2962ff';g.lineWidth=1;g.setLineDash([4,4]);L(0,cr.y,w,cr.y);L(cr.x,0,cr.x,h);g.setLineDash([]);
+  g.fillStyle='#2962ff';g.beginPath();g.arc(cr.x,cr.y,4,0,7);g.fill();
+  const p=cs.coordinateToPrice(cr.y);if(p!=null)tag(p.toFixed(2),w-90,cr.y,'#111')}}
 chart.subscribeClick(p=>{if(!p.point)return;for(const r of hit)if(p.point.x>=r.x&&p.point.x<=r.x+r.w&&p.point.y>=r.y&&p.point.y<=r.y+r.h){r.fn();return}});
-// drawing input
-const ONE=['h','r','v'];
-function sel(){cv.style.pointerEvents=tool?'auto':'none';[...$('tools').children].forEach(b=>b.className=b.dataset.k===tool?'on':'');last=''}
-function dirty(){last='';ui()}
-cv.onpointerdown=e=>{if(!tool||!bars.length)return;const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,pt=P(x,y);
- if(ONE.includes(tool)){D.push({k:tool,a:pt});tool=null;sel();return}
- if(pend){D.push({k:tool,a:pend.a,b:pt});pend=null;tool=null;sel();return}
- pend={a:pt,b:pt,x0:x,y0:y};cv.setPointerCapture(e.pointerId)};
-cv.onpointermove=e=>{if(!pend)return;const r=cv.getBoundingClientRect();pend.b=P(e.clientX-r.left,e.clientY-r.top)};
-cv.onpointerup=e=>{if(!pend)return;const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
- if(Math.hypot(x-pend.x0,y-pend.y0)>15){D.push({k:tool,a:pend.a,b:P(x,y)});pend=null;tool=null;sel()}};
+// drawing input (TradingView style: move cursor, tap to place; tap a drawing to edit)
+const ONE=['h','r','v','long','short'],COL=['#2962ff','#111111','#ef5350','#26a69a','#f5a623','#ffffff'];
+function el(tag_,css,parent){const e=document.createElement(tag_);e.style.cssText=css;parent.appendChild(e);return e}
+const barCss='position:absolute;z-index:5;left:50%;transform:translateX(-50%);display:none;gap:6px;align-items:center;white-space:nowrap;background:#1e222d;color:#d1d4dc;border-radius:8px;padding:5px 8px;box-shadow:0 2px 8px #0008';
+const hint=el('div',barCss+';top:6px',cw),edit=el('div',barCss+';bottom:34px',cw),htx=el('span','',hint);
+const btn=(bar,n,fn)=>{const b=el('button','',bar);b.textContent=n;b.onclick=fn;return b};
+btn(hint,'Cancel',()=>{tool=null;sel()});
+btn(edit,'Color',()=>{cur.c=COL[(COL.indexOf(cur.c)+1)%COL.length];dirty()});
+btn(edit,'Width',()=>{cur.w=((cur.w||1.5)%4.5)+1;dirty()});
+btn(edit,'Delete',()=>{D.splice(D.indexOf(cur),1);pick(null)});
+btn(edit,'Done',()=>pick(null));
+function bars_(){hint.style.display=tool?'flex':'none';htx.textContent=pend?'2/2: cursor move karein, phir tap':'Cursor move karein, phir tap';
+ edit.style.display=cur&&!tool?'flex':'none';rev++;last=''}
+function pick(o){cur=o;bars_();ui()}
+function sel(){pend=null;cur=null;cr=tool?{x:cw.clientWidth*.5,y:cw.clientHeight*.5}:null;[...$('tools').children].forEach(b=>b.className=b.dataset.k===tool?'on':'');bars_()}
+function dirty(){rev++;last='';ui()}
+function make(a,b){return{k:tool,a,b}}
+function place(){const pt=P(cr.x,cr.y);if(pt.p==null||pt.t==null||isNaN(pt.t))return;let o;
+ if(!ONE.includes(tool)){if(!pend){pend=pt;bars_();return}o=make(pend,pt)}
+ else if(isPos(tool)){const u=tool==='long'?-1:1,l=ts.coordinateToLogical(cr.x),dy=Math.max(30,cw.clientHeight*.12);
+  const vr=ts.getVisibleLogicalRange(),len=Math.max(5,Math.round((vr.to-vr.from)*.25));
+  o={k:tool,a:pt,t2:l2t(l+len),tp:cs.coordinateToPrice(cr.y+u*dy),sl:cs.coordinateToPrice(cr.y-u*dy)}}
+ else o={k:tool,a:pt};
+ D.push(o);tool=null;sel();pick(o)}
+// move a stored point by screen pixels
+const shift=(pt,dx,dy)=>P(X(pt.t)+dx,Y(pt.p)+dy);
+function drag(dx,dy){const{o,id,s}=act;
+ if(id==='all'){o.a=shift(s.a,dx,dy);if(s.b)o.b=shift(s.b,dx,dy);
+  if(isPos(o.k)){const d=o.a.p-s.a.p;o.tp=s.tp+d;o.sl=s.sl+d;o.t2=o.a.t+(s.t2-s.a.t)}}
+ else if(id==='tp'||id==='sl'){const p=cs.coordinateToPrice(Y(s[id])+dy),up=(o.k==='long')===(id==='tp');o[id]=up?Math.max(p,o.a.p):Math.min(p,o.a.p)}
+ else if(id==='w'){const t=l2t(ts.coordinateToLogical(X(s.t2)+dx));if(t>o.a.t)o.t2=t}
+ else if(isPos(o.k)){act.id='all';drag(dx,dy);act.id=id;return}
+ else o[id]=shift(s[id],dx,dy);
+ dirty()}
+const pos=e=>{const r=cw.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+function find(x,y){const w=cw.clientWidth,h=cw.clientHeight;
+ if(cur){const q=geo(cur,w,h);if(q)for(const[id,hx,hy]of q.H)if(Math.hypot(x-hx,y-hy)<22)return{o:cur,id}}
+ for(let i=D.length-1;i>=0;i--){const q=geo(D[i],w,h);if(q&&q.in(x,y))return{o:D[i],id:'all'}}return null}
+cw.addEventListener('pointerdown',e=>{grab=false;down=null;if(!bars.length||e.target.closest('button'))return;const m=pos(e);down=m;
+ if(tool){grab=true;act={c:{...cr}}}
+ else{const f=find(m.x,m.y);if(!f||hit.some(r=>m.x>=r.x&&m.x<=r.x+r.w&&m.y>=r.y&&m.y<=r.y+r.h))return;
+  grab=true;act={o:f.o,id:f.id,s:JSON.parse(JSON.stringify(f.o))};pick(f.o)}
+ chart.applyOptions({handleScroll:false,handleScale:false});cw.setPointerCapture(e.pointerId)},true);
+cw.addEventListener('pointermove',e=>{if(!grab||!down)return;const m=pos(e),dx=m.x-down.x,dy=m.y-down.y;
+ if(tool){cr={x:Math.max(0,Math.min(cw.clientWidth,act.c.x+dx)),y:Math.max(0,Math.min(cw.clientHeight,act.c.y+dy))};rev++}
+ else if(Math.hypot(dx,dy)>4)drag(dx,dy)},true);
+function up(e){if(!down)return;const m=pos(e),tap=Math.hypot(m.x-down.x,m.y-down.y)<8;
+ if(grab){chart.applyOptions({handleScroll:true,handleScale:true});if(tool&&tap&&e.type==='pointerup')place()}else if(tap&&cur)pick(null);
+ down=null;act=null}
+cw.addEventListener('pointerup',up,true);cw.addEventListener('pointercancel',up,true);
+// keep the chart from panning while a drawing is being handled
+['touchstart','mousedown'].forEach(n=>cw.addEventListener(n,e=>{if(grab&&!e.target.closest('button'))e.stopPropagation()},true));
 [['H','h'],['Ray','r'],['V','v'],['Line','tl'],['Fib','fib'],['Long','long'],['Short','short'],['Box','rect'],['Undo','undo'],['Clear','clr']].forEach(([n,k])=>{
  const b=document.createElement('button');b.textContent=n;b.dataset.k=k;
- b.onclick=()=>{if(k==='undo'){D.pop();dirty();return}if(k==='clr'){D=[];dirty();return}tool=tool===k?null:k;pend=null;sel()};$('tools').appendChild(b)});
+ b.onclick=()=>{if(k==='undo'){D.pop();pick(null);return}if(k==='clr'){D=[];pick(null);return}tool=tool===k?null:k;sel()};$('tools').appendChild(b)});
 // trading with spread (Buy = ask, Sell = bid)
 const sp=()=>+$('spr').value||0,px=t=>t.side>0?base[ci].c:base[ci].c+sp(),pl=(t,p)=>(p-t.e)*t.side*t.lot*100;
 function trade(side){if(!base.length)return;const bid=base[ci].c,e=side>0?bid+sp():bid,sl=+$('sl').value,tv=+$('tp').value;

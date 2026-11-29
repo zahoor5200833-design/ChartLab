@@ -11,8 +11,8 @@ button,select,input{background:var(--k);color:var(--t);border:1px solid var(--b)
 button.on{background:var(--a);border-color:var(--a);color:#fff}
 .pill{border:1px solid var(--b);border-radius:14px;padding:4px 10px}
 #info{flex:1;font-size:11px;opacity:.7;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#cw{flex:1;position:relative;min-height:160px}#chart{position:absolute;inset:0}
-#ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;touch-action:none}
+#cw{touch-action:none;flex:1;position:relative;min-height:160px}#chart{position:absolute;inset:0}
+#ov{z-index:3;position:absolute;inset:0;width:100%;height:100%;pointer-events:none;touch-action:none}
 #panel{height:13%;overflow:auto;padding:4px 6px;background:var(--p);border-top:1px solid var(--b);font-size:12px}
 input[type=number]{width:62px}
 table{width:100%;border-collapse:collapse}td,th{padding:2px 4px;text-align:right;border-bottom:1px solid var(--b)}
